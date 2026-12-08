@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WohnungsFinder – alle Portale, ein Ort</title>
+  <meta name="description" content="Wohnungen von allen großen Portalen durchsuchen, filtern und speichern.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🏠</span>
+      <div>
+        <strong>WohnungsFinder</strong>
+        <small>Alle Portale. Ein Filter. Deine Merkliste.</small>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="listings" role="tab">Wohnungen <span class="count" id="countListings">0</span></button>
+      <button class="tab" data-tab="portals" role="tab">Portale durchsuchen</button>
+      <button class="tab" data-tab="saved" role="tab">Gespeichert <span class="count" id="countSaved">0</span></button>
+      <button class="tab add" data-tab="add" role="tab">+ Hinzufügen</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <!-- ============ FILTER ============ -->
+    <aside class="filters" id="filters">
+      <div class="filters-head">
+        <h2>Filter</h2>
+        <button class="link" id="resetFilters" type="button">Zurücksetzen</button>
+        <button class="close-filters" id="closeFilters" type="button" aria-label="Filter schließen">✕</button>
+      </div>
+
+      <form id="filterForm" autocomplete="off">
+        <label class="field">
+          <span>Stadt</span>
+          <input type="text" name="city" list="cityList" placeholder="z. B. Berlin">
+          <datalist id="cityList"></datalist>
+        </label>
+
+        <label class="field">
+          <span>Bundesland <em class="hint">(für ImmoScout24)</em></span>
+          <select name="state" id="stateSelect"></select>
+        </label>
+
+        <label class="field">
+          <span>Stichwort</span>
+          <input type="search" name="q" placeholder="Altbau, Kreuzberg, Garten …">
+        </label>
+
+        <fieldset class="field">
+          <legend>Art</legend>
+          <div class="seg" id="typeSeg">
+            <label><input type="radio" name="type" value="wohnung" checked><span>Wohnung</span></label>
+            <label><input type="radio" name="type" value="wg"><span>WG</span></label>
+            <label><input type="radio" name="type" value="moebliert"><span>Möbliert</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Warmmiete (€)</legend>
+          <div class="range">
+            <input type="number" name="priceMin" min="0" step="50" placeholder="von">
+            <span>–</span>
+            <input type="number" name="priceMax" min="0" step="50" placeholder="bis">
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Zimmer</legend>
+          <div class="range">
+            <input type="number" name="roomsMin" min="1" step="0.5" placeholder="von">
+            <span>–</span>
+            <input type="number" name="roomsMax" min="1" step="0.5" placeholder="bis">
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Wohnfläche (m²)</legend>
+          <div class="range">
+            <input type="number" name="areaMin" min="0" step="5" placeholder="von">
+            <span>–</span>
+            <input type="number" name="areaMax" min="0" step="5" placeholder="bis">
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Ausstattung</legend>
+          <div class="chips" id="featureChips"></div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Quellen</legend>
+          <div class="chips" id="sourceChips"></div>
+        </fieldset>
+
+        <label class="field">
+          <span>Sortierung</span>
+          <select name="sort">
+            <option value="newest">Neueste zuerst</option>
+            <option value="priceAsc">Preis aufsteigend</option>
+            <option value="priceDesc">Preis absteigend</option>
+            <option value="sqmAsc">€/m² aufsteigend</option>
+            <option value="areaDesc">Größte zuerst</option>
+            <option value="roomsDesc">Meiste Zimmer</option>
+          </select>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" name="hideDemo">
+          <span>Beispiel-Wohnungen ausblenden</span>
+        </label>
+      </form>
+
+      <div class="saved-searches">
+        <div class="row">
+          <h3>Suchprofile</h3>
+          <button class="btn small" id="saveSearch" type="button">Suche speichern</button>
+        </div>
+        <ul id="searchList" class="search-list"></ul>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="content">
+      <button class="btn open-filters" id="openFilters" type="button">⚙ Filter <span id="activeFilterCount"></span></button>
+
+      <!-- Wohnungen -->
+      <section class="panel active" id="panel-listings">
+        <div class="panel-head">
+          <div>
+            <h1>Wohnungen</h1>
+            <p class="muted" id="resultInfo"></p>
+          </div>
+          <div class="view-toggle">
+            <button class="icon-btn active" data-view="grid" title="Kachelansicht">▦</button>
+            <button class="icon-btn" data-view="list" title="Listenansicht">☰</button>
+          </div>
+        </div>
+        <div class="active-filters" id="activeFilters"></div>
+        <div class="cards" id="listingGrid"></div>
+      </section>
+
+      <!-- Portale -->
+      <section class="panel" id="panel-portals">
+        <div class="panel-head">
+          <div>
+            <h1>Alle Portale durchsuchen</h1>
+            <p class="muted">Deine Filter werden direkt an jedes Portal übergeben – soweit das Portal sie unterstützt. Gefundene Wohnungen kannst du über <b>+ Hinzufügen</b> in deine Liste übernehmen und speichern.</p>
+          </div>
+          <button class="btn primary" id="openAllPortals" type="button">Alle öffnen ↗</button>
+        </div>
+        <div class="summary" id="portalSummary"></div>
+        <div class="portal-grid" id="portalGrid"></div>
+        <p class="muted small">Tipp: Wenn „Alle öffnen“ nur einen Tab öffnet, erlaube Pop-ups für diese Seite in deinem Browser.</p>
+      </section>
+
+      <!-- Gespeichert -->
+      <section class="panel" id="panel-saved">
+        <div class="panel-head">
+          <div>
+            <h1>Gespeicherte Wohnungen</h1>
+            <p class="muted">Wird lokal in deinem Browser gespeichert. Mit Export/Import kannst du die Liste sichern oder auf ein anderes Gerät übertragen.</p>
+          </div>
+          <div class="btn-group">
+            <button class="btn" id="exportBtn" type="button">⬇ Export</button>
+            <label class="btn">⬆ Import<input type="file" id="importFile" accept="application/json" hidden></label>
+          </div>
+        </div>
+        <div class="status-tabs" id="statusTabs"></div>
+        <div class="cards" id="savedGrid"></div>
+      </section>
+
+      <!-- Hinzufügen -->
+      <section class="panel" id="panel-add">
+        <div class="panel-head">
+          <div>
+            <h1 id="addTitle">Wohnung hinzufügen</h1>
+            <p class="muted">Link aus einem beliebigen Portal einfügen – die Quelle wird automatisch erkannt.</p>
+          </div>
+        </div>
+        <form id="addForm" class="add-form" autocomplete="off">
+          <input type="hidden" name="id">
+          <label class="field wide">
+            <span>Link zum Inserat *</span>
+            <input type="url" name="url" required placeholder="https://www.immobilienscout24.de/expose/…">
+            <small class="detected" id="detectedSource"></small>
+          </label>
+          <label class="field wide">
+            <span>Titel *</span>
+            <input type="text" name="title" required maxlength="140" placeholder="Helle 2-Zimmer-Wohnung mit Balkon">
+          </label>
+          <label class="field"><span>Stadt *</span><input type="text" name="city" list="cityList" required></label>
+          <label class="field"><span>Stadtteil</span><input type="text" name="district"></label>
+          <label class="field"><span>Kaltmiete (€)</span><input type="number" name="coldRent" min="0" step="1"></label>
+          <label class="field"><span>Warmmiete (€) *</span><input type="number" name="price" min="0" step="1" required></label>
+          <label class="field"><span>Zimmer</span><input type="number" name="rooms" min="0" step="0.5"></label>
+          <label class="field"><span>Fläche (m²)</span><input type="number" name="area" min="0" step="1"></label>
+          <label class="field"><span>Etage</span><input type="text" name="floor" placeholder="2. OG"></label>
+          <label class="field"><span>Frei ab</span><input type="date" name="availableFrom"></label>
+          <label class="field">
+            <span>Art</span>
+            <select name="type">
+              <option value="wohnung">Wohnung</option>
+              <option value="wg">WG-Zimmer</option>
+              <option value="moebliert">Möbliert</option>
+            </select>
+          </label>
+          <label class="field"><span>Bild-URL</span><input type="url" name="image" placeholder="https://…jpg"></label>
+          <fieldset class="field wide">
+            <legend>Ausstattung</legend>
+            <div class="chips" id="addFeatureChips"></div>
+          </fieldset>
+          <label class="field wide">
+            <span>Notizen</span>
+            <textarea name="note" rows="3" placeholder="Kontakt, Besichtigungstermin, Eindruck …"></textarea>
+          </label>
+          <label class="check wide">
+            <input type="checkbox" name="saveNow" checked>
+            <span>Direkt in „Gespeichert“ übernehmen</span>
+          </label>
+          <div class="wide form-actions">
+            <button class="btn primary" type="submit" id="addSubmit">Wohnung hinzufügen</button>
+            <button class="btn" type="button" id="cancelEdit" hidden>Abbrechen</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="backdrop" id="backdrop"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
