@@ -26,6 +26,11 @@ const STATES = [
   ['schleswig-holstein', 'Schleswig-Holstein'], ['thueringen', 'Thüringen'],
 ];
 
+// Genaue Orts-Codes der Portale (aus echten Such-URLs übernommen)
+const CITY_EXTRA = {
+  Berlin: { ka: 'l3331', iw: 'berlin/berlin-10115/ad08de8634' },
+};
+
 // [Name, Bundesland-Slug, WG-Gesucht-Stadt-ID (falls bekannt)]
 const CITIES = [
   ['Berlin', 'berlin', 8], ['Hamburg', 'hamburg', 55], ['München', 'bayern', 90], ['Köln', 'nordrhein-westfalen', 73],
@@ -49,7 +54,7 @@ const CITIES = [
   ['Siegen', 'nordrhein-westfalen'], ['Paderborn', 'nordrhein-westfalen'], ['Konstanz', 'baden-wuerttemberg'],
   ['Tübingen', 'baden-wuerttemberg'], ['Bamberg', 'bayern'], ['Passau', 'bayern'], ['Flensburg', 'schleswig-holstein'],
   ['Schwerin', 'mecklenburg-vorpommern'], ['Cottbus', 'brandenburg'], ['Weimar', 'thueringen'], ['Marburg', 'hessen'], ['Gießen', 'hessen'],
-].map(([name, state, wg]) => ({ name, state, wg }));
+].map(([name, state, wg]) => ({ name, state, wg, ...(CITY_EXTRA[name] || {}) }));
 
 const FEATURES = [
   ['balkon', 'Balkon/Terrasse'], ['ebk', 'Einbauküche'], ['aufzug', 'Aufzug'], ['garten', 'Garten'],
@@ -170,6 +175,10 @@ const SOURCES = {
     desc: 'Großes Portal (inkl. ehemals Immonet).',
     support: 'Stadt, Preis, Zimmer, Fläche',
     build(f, city) {
+      if (city?.iw) {
+        const price = f.priceMax ? `preis-${f.priceMin || 0}-${f.priceMax}/` : '';
+        return `https://www.immowelt.de/suche/mieten/wohnung/${price}${city.iw}`;
+      }
       const s = f.city ? slug(city?.name || f.city) : 'deutschland';
       const p = new URLSearchParams();
       if (f.priceMin) p.set('pmi', f.priceMin);
@@ -186,12 +195,18 @@ const SOURCES = {
     name: 'Kleinanzeigen', short: 'KA', color: '#86b817', domains: ['kleinanzeigen.de', 'ebay-kleinanzeigen.de'],
     desc: 'Viele private Vermieter, oft ohne Provision.',
     support: 'Stadt/Stichwort, Preis',
-    build(f) {
+    build(f, city) {
       const wg = f.type === 'wg';
       const cat = wg ? 's-auf-zeit-wg' : 's-wohnung-mieten';
       const catId = wg ? 'c199' : 'c203';
-      const kw = [f.city, f.q, f.type === 'moebliert' ? 'möbliert' : ''].filter(Boolean).join(' ').trim();
       const price = f.priceMin || f.priceMax ? `/preis:${f.priceMin || ''}:${f.priceMax || ''}` : '';
+      const kwSlug = (t) => encodeURIComponent(t.toLowerCase()).replace(/%20/g, '-');
+      if (city?.ka) {
+        // Stadt über Orts-Code (z. B. Berlin = l3331), Stichwort optional
+        const kw2 = [f.q, f.type === 'moebliert' ? 'möbliert' : ''].filter(Boolean).join(' ').trim();
+        return `https://www.kleinanzeigen.de/${cat}/${slug(city.name)}${price}/${kw2 ? kwSlug(kw2) + '/k0' : ''}${catId}${city.ka}`;
+      }
+      const kw = [f.city, f.q, f.type === 'moebliert' ? 'möbliert' : ''].filter(Boolean).join(' ').trim();
       const kwPart = kw ? '/' + encodeURIComponent(kw.toLowerCase()).replace(/%20/g, '-') + '/k0' : '/';
       return `https://www.kleinanzeigen.de/${cat}${price}${kwPart}${catId}`;
     },
@@ -209,6 +224,13 @@ const SOURCES = {
       if (f.areaMin) p.set('sMin', f.areaMin);
       return `https://www.wg-gesucht.de/${word}-in-${name}.${city.wg}.${cat}.1.0.html?${p}`;
     },
+  },
+  inberlinwohnen: {
+    name: 'inberlinwohnen.de', short: 'IBW', color: '#e11d48', cityOnly: 'Berlin',
+    domains: ['inberlinwohnen.de', 'degewo.de', 'gesobau.de', 'howoge.de', 'gewobag.de', 'wbm.de', 'stadtundland.de'],
+    desc: 'Alle freien Wohnungen der 6 landeseigenen Berliner Gesellschaften (degewo, Gesobau, Gewobag, Howoge, Stadt und Land, WBM) – oft günstig, viele mit WBS.',
+    support: 'Eigene Suche auf der Seite',
+    build: () => 'https://inberlinwohnen.de/wohnungsfinder/',
   },
   wohnungsboerse: {
     name: 'Wohnungsbörse', short: 'WB', color: '#2563eb', domains: ['wohnungsboerse.net'],
@@ -455,7 +477,7 @@ function renderPortals() {
     ? summary.map((s) => `<span class="pill">${esc(s)}</span>`).join('')
     : '<span class="muted">Noch keine Filter gesetzt – stell links Stadt, Preis &amp; Co. ein.</span>';
 
-  $('#portalGrid').innerHTML = Object.entries(SOURCES).filter(([, s]) => !s.hidden).map(([k, s]) => {
+  $('#portalGrid').innerHTML = Object.entries(SOURCES).filter(([, s]) => !s.hidden && (!s.cityOnly || city?.name === s.cityOnly)).map(([k, s]) => {
     const url = s.build(portalFilters, city);
     return `
     <div class="portal" style="--c:${s.color}">
@@ -818,6 +840,17 @@ function buildStaticUI() {
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
 }
 
+// Filter per Link vorbelegen, z. B. ?city=Berlin&priceMax=750#portals
+function filtersFromUrl() {
+  const p = new URLSearchParams(location.search);
+  const out = {};
+  for (const k of ['city', 'q', 'type']) if (p.get(k)) out[k] = p.get(k);
+  for (const k of ['priceMin', 'priceMax', 'roomsMin', 'roomsMax', 'areaMin', 'areaMax']) if (num(p.get(k)) != null) out[k] = num(p.get(k));
+  if (p.get('features')) out.features = p.get('features').split(',').filter((x) => FEATURE_LABEL[x]);
+  if (out.city) out.state = findCity(out.city)?.state || '';
+  return out;
+}
+
 async function loadFeed() {
   try {
     const res = await fetch('data/wohnungen.json', { cache: 'no-cache' });
@@ -838,7 +871,7 @@ async function loadFeed() {
 
 (async function init() {
   buildStaticUI();
-  writeFilters({ ...DEFAULT_FILTERS, ...load(STORE.filters, {}) });
+  writeFilters({ ...DEFAULT_FILTERS, ...load(STORE.filters, {}), ...filtersFromUrl() });
   showTab(location.hash.slice(1) || 'listings');
   renderAll();
   await loadFeed();
